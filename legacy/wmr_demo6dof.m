@@ -1,8 +1,8 @@
-// wmr_demo6dof.m — Démo VR 6DOF du Lenovo Explorer via le mini runtime wmr_rt.
-// Rendu stéréo plein écran sur le panneau du casque (écran "MR" 2880x1440@90),
-// pose tête = wmr_rt (VO stéréo 6DOF, repli IMU 3DOF), distorsion lentille polynomial3K.
+// wmr_demo6dof.m — 6DOF VR demo of the Lenovo Explorer via the mini wmr_rt runtime.
+// Full-screen stereo render on the headset panel ("MR" display 2880x1440@90),
+// head pose = wmr_rt (stereo VO 6DOF, IMU 3DOF fallback), polynomial3K lens distortion.
 //
-// Build: voir Makefile (cible build/wmr_demo6dof)
+// Build: see Makefile (target build/wmr_demo6dof)
 
 #import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
@@ -95,15 +95,15 @@ static simd_float3 quat_rotate(simd_float4 q, simd_float3 v) {
     _device = view.device;
     _queue = [_device newCommandQueue];
 
-    // scène : sol + cube central + 6 piliers
+    // scene: floor + central cube + 6 pillars
     struct Vtx *verts = (struct Vtx *)malloc(sizeof(struct Vtx) * (6 + 7 * 36));
     int nv = 0;
     simd_float3 cols[7] = {
-        simd_make_float3(0.25,0.25,0.3), // sol
+        simd_make_float3(0.25,0.25,0.3), // floor
         simd_make_float3(1,0.2,0.2), simd_make_float3(0.2,1,0.3), simd_make_float3(0.2,0.4,1),
         simd_make_float3(1,0.8,0.1), simd_make_float3(0.9,0.2,0.9), simd_make_float3(0.1,0.9,0.9)
     };
-    // sol (2 triangles)
+    // floor (2 triangles)
     simd_float3 g[4] = { simd_make_float3(-6,-1.2,-6), simd_make_float3(6,-1.2,-6),
                          simd_make_float3(6,-1.2,6), simd_make_float3(-6,-1.2,6) };
     int gi[6] = {0,1,2,0,2,3};
@@ -188,7 +188,7 @@ static simd_float3 quat_rotate(simd_float4 q, simd_float3 v) {
     _frames++;
     wmr_state st;
     wmr_rt_get_state(&st);
-    if (getenv("WMR_FIXED_POSE")) { /* test visuel : pose identité */
+    if (getenv("WMR_FIXED_POSE")) { /* visual test: identity pose */
         memset(&st.head, 0, sizeof(st.head));
         st.head.orientation.w = 1;
         st.eyes[0].position.x = -st.ipd / 2;
@@ -225,7 +225,7 @@ static simd_float3 quat_rotate(simd_float4 q, simd_float3 v) {
             simd_make_float4(0, tf, 0, 0),
             simd_make_float4(0, 0, ff/(fn-ff), -1),
             simd_make_float4(0, 0, ff*fn/(fn-ff), 0));
-        // scène qui tourne lentement
+        // scene slowly rotating
         float ca = cosf(_spin), sa = sinf(_spin);
         simd_float4x4 rotY = mat4_cols(
             simd_make_float4(ca, 0, -sa, 0), simd_make_float4(0, 1, 0, 0),
@@ -288,7 +288,7 @@ static simd_float3 quat_rotate(simd_float4 q, simd_float3 v) {
             simd_make_float4(0, 0, ff/(fn-ff), -1),
             simd_make_float4(0, 0, ff*fn/(fn-ff), 0));
         if (getenv("WMR_BRUTE")) {
-            /* cube unité géant, matrice identité : doit remplir l'écran */
+            /* giant unit cube, identity matrix: should fill the screen */
             u.viewProj = mat4_cols(simd_make_float4(1,0,0,0), simd_make_float4(0,1,0,0),
                                    simd_make_float4(0,0,1,0), simd_make_float4(0,0,0,1));
             u.model = mat4_cols(simd_make_float4(0.5,0,0,0), simd_make_float4(0,0.5,0,0),
@@ -332,7 +332,7 @@ static simd_float3 quat_rotate(simd_float4 q, simd_float3 v) {
     NSScreen *screen = NSScreen.mainScreen;
     for (NSScreen *s in NSScreen.screens)
         if ([s.localizedName containsString:@"MR"]) screen = s;
-    NSLog(@"[demo6dof] écran: %@ %@", screen.localizedName, NSStringFromRect(screen.frame));
+    NSLog(@"[demo6dof] display: %@ %@", screen.localizedName, NSStringFromRect(screen.frame));
     NSRect frame = screen.frame;
     _window = [[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless
         backing:NSBackingStoreBuffered defer:NO screen:screen];

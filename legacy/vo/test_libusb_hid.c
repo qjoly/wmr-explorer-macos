@@ -1,5 +1,5 @@
-/* test_libusb_hid.c — vérifie qu'on peut causer à l'IMU (iface 2 HID) et aux caméras (iface 3)
- * du 045e:0659 en libusb pur : SET_REPORT par control transfer + interrupt IN EP 0x84. */
+/* test_libusb_hid.c — checks that we can talk to the IMU (iface 2 HID) and the cameras (iface 3)
+ * of 045e:0659 in pure libusb: SET_REPORT via control transfer + interrupt IN EP 0x84. */
 #include <libusb.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,7 +12,7 @@ int main(void)
     libusb_init(&ctx);
     libusb_set_option(ctx, LIBUSB_OPTION_LOG_LEVEL, LIBUSB_LOG_LEVEL_WARNING);
     libusb_device_handle *dev = libusb_open_device_with_vid_pid(ctx, 0x045e, 0x0659);
-    if (!dev) { printf("open KO\n"); return 1; }
+    if (!dev) { printf("open failed\n"); return 1; }
 
     int r = libusb_claim_interface(dev, 2);
     printf("claim iface 2 -> %d (%s)\n", r, libusb_error_name(r));
@@ -25,7 +25,7 @@ int main(void)
     r = libusb_control_transfer(dev, 0x21, 0x09, (0x02 << 8) | 0x02, 2, report, sizeof(report), 1000);
     printf("SET_REPORT -> %d (%s)\n", r, r < 0 ? libusb_error_name(r) : "ok");
 
-    /* lecture interrupt EP 0x84 */
+    /* interrupt read EP 0x84 */
     uint8_t buf[1024];
     int n_ok = 0;
     for (int i = 0; i < 50; i++) {
@@ -39,9 +39,9 @@ int main(void)
             break;
         }
     }
-    printf("reports reçus: %d\n", n_ok);
+    printf("reports received: %d\n", n_ok);
 
-    /* caméra ON */
+    /* camera ON */
     struct __attribute__((packed)) { uint32_t magic, len, cmd; } on = {0x2B6F6C44, 12, 0x81};
     int t = 0;
     r = libusb_bulk_transfer(dev, 0x05, (uint8_t *)&on, sizeof(on), &t, 1000);

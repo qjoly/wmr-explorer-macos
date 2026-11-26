@@ -98,9 +98,9 @@ void DeskSettingsUpdate(void (^block)(DeskSettings &s));
 // The same, for what concerns the wearer alone: left out of a recording.
 - (void)showNotice:(NSString *)text seconds:(double)seconds;
 // Records what the headset shows into an H.264 movie: one flat 1920x1080 view from between the eyes,
-// 30 pictures a second, with the sound of the Mac. NO when the movie cannot be written. `done` gets
-// the path once it is complete, nil when nothing could be saved.
-- (BOOL)startRecording:(NSString *)path;
+// 30 pictures a second, with the sound of the Mac and, when asked, the microphone. NO when the movie
+// cannot be written. `done` gets the path once it is complete, nil when nothing could be saved.
+- (BOOL)startRecording:(NSString *)path microphone:(BOOL)microphone;
 - (void)stopRecording:(void (^)(NSString *path))done;
 @property(readonly) BOOL recording;
 // Writes the next rendered panel image (both eyes, as sent to the headset) to a PNG.
@@ -114,10 +114,12 @@ void DeskSettingsUpdate(void (^block)(DeskSettings &s));
 @property(strong) id<MTLTexture> texture;
 @end
 
-// Writes pictures drawn with Metal to an H.264 movie, with the sound the Mac plays meanwhile.
+// Writes pictures drawn with Metal to an H.264 movie, with the sound the Mac plays meanwhile and, when
+// asked, the default microphone mixed in.
 @interface DeskRecorder : NSObject
 @property(readonly) NSString *path;
-- (instancetype)initWithDevice:(id<MTLDevice>)device path:(NSString *)path width:(int)width height:(int)height fps:(int)fps;
+- (instancetype)initWithDevice:(id<MTLDevice>)device path:(NSString *)path width:(int)width height:(int)height fps:(int)fps
+                    microphone:(BOOL)microphone;
 // nil before the movie has started and while the encoder is behind: that picture is skipped.
 - (DeskRecorderFrame *)nextFrame;
 // Once the picture is drawn; `time` in seconds on the host clock (CACurrentMediaTime).

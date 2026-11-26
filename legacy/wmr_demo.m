@@ -1,8 +1,8 @@
-// wmr_demo.m — Démo VR "from scratch" du Lenovo Explorer sur macOS.
+// wmr_demo.m — "From scratch" VR demo of the Lenovo Explorer on macOS.
 //
-// - Affichage stéréo plein écran sur le panneau du casque (2880x1440@90, écran "MR")
-// - Tracking de tête 3DOF depuis l'IMU (HoloLens Sensors 045e:0659, protocole Monado)
-// - Correction de distorsion lentille (polynomial3K lu dans wmr_config.json)
+// - Full-screen stereo display on the headset panel (2880x1440@90, "MR" display)
+// - 3DOF head tracking from the IMU (HoloLens Sensors 045e:0659, Monado protocol)
+// - Lens distortion correction (polynomial3K read from wmr_config.json)
 //
 // Compile:
 //   clang -O2 -framework Foundation -framework AppKit -framework Metal -framework MetalKit \
@@ -27,8 +27,8 @@
 #define PANEL_W 2880
 #define PANEL_H 1440
 
-// ---------- état partagé IMU ----------
-// quaternion stocké en float4 (x, y, z, w)
+// ---------- shared IMU state ----------
+// quaternion stored as float4 (x, y, z, w)
 static simd_float4 g_head = {0, 0, 0, 1};
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int g_imu_ok = 0;
@@ -57,11 +57,11 @@ static simd_float3 quat_rotate(simd_float4 q, simd_float3 v) {
 
 static void imu_thread(void) {
     hid_device *h = hid_open(HOLO_VID, HOLO_PID, NULL);
-    if (!h) { fprintf(stderr, "[demo] IMU non ouvert\n"); return; }
+    if (!h) { fprintf(stderr, "[demo] IMU not opened\n"); return; }
     uint8_t on[64] = {0x02, 0x07};
-    if (hid_write(h, on, 64) <= 0) { fprintf(stderr, "[demo] IMU write KO\n"); hid_close(h); return; }
+    if (hid_write(h, on, 64) <= 0) { fprintf(stderr, "[demo] IMU write failed\n"); hid_close(h); return; }
     hid_set_nonblocking(h, 1);
-    fprintf(stderr, "[demo] IMU actif\n");
+    fprintf(stderr, "[demo] IMU active\n");
     uint64_t last_ts = 0;
     float gbias[3] = {0,0,0};
     while (1) {
@@ -69,7 +69,7 @@ static void imu_thread(void) {
         int n = hid_read_timeout(h, buf, sizeof(buf), 100);
         if (n < 345 || buf[0] != 0x01) continue;
         const uint8_t *p = buf + 1;
-        p += 8;                       // températures
+        p += 8;                       // temperatures
         uint64_t gts[4];
         for (int i = 0; i < 4; i++) { gts[i] = 0; for (int b = 0; b < 8; b++) gts[i] |= (uint64_t)p[i*8+b] << (8*b); }
         p += 32;
@@ -81,7 +81,7 @@ static void imu_thread(void) {
         int32_t accel[3][4];
         for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) { accel[i][j] = (int32_t)(p[0] | (p[1]<<8) | (p[2]<<16) | ((uint32_t)p[3]<<24)); p += 4; }
 
-        // échantillon moyen du groupe (comme Monado: somme des 8 sous-échantillons * 0.001 * 0.125)
+        // group mean sample (like Monado: sum of the 8 sub-samples * 0.001 * 0.125)
         float w[3], a[3];
         for (int ax = 0; ax < 3; ax++) {
             int s = 0; for (int j = 0; j < 8; j++) s += gyro[ax][8*3+j];
@@ -93,11 +93,11 @@ static void imu_thread(void) {
         last_ts = gts[3];
         if (dt <= 0 || dt > 0.1) dt = 0.004;
 
-        // correction gravité (Mahony simplifié)
+        // gravity correction (simplified Mahony)
         float alen = sqrtf(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]);
         if (alen > 1e-3f) {
             float an[3] = {a[0]/alen, a[1]/alen, a[2]/alen};
-            // gravité prédite dans le repère monde avec la rotation courante
+            // predicted gravity in the world frame with the current rotation
             pthread_mutex_lock(&g_lock);
             simd_float4 q = g_head;
             pthread_mutex_unlock(&g_lock);
@@ -108,7 +108,7 @@ static void imu_thread(void) {
             const float Kp = 0.5f;
             w[0] += Kp*ex; w[1] += Kp*ey; w[2] += Kp*ez;
         }
-        // intégration quaternion: q += 0.5 * dt * (w ⊗ q)
+        // quaternion integration: q += 0.5 * dt * (w ⊗ q)
         pthread_mutex_lock(&g_lock);
         simd_float4 q = g_head;
         simd_float4 wq = simd_make_float4(w[0], w[1], w[2], 0);
@@ -186,7 +186,7 @@ struct Vtx { simd_float3 pos, normal, color; };
     self = [super init];
     _device = view.device;
     _queue = [_device newCommandQueue];
-    // cube coloré (24 sommets) + plan sol (grid 10x10 en triangles -> simplifié: 2 triangles par case, on fait un grand plan)
+    // coloured cube (24 vertices) + floor plane (10x10 grid of triangles -> simplified: 2 triangles per cell, we make one big plane)
     struct Vtx v[36 + 6];
     simd_float3 c[6] = {
         simd_make_float3(1,0.2,0.2), simd_make_float3(0.2,1,0.2), simd_make_float3(0.2,0.4,1),
@@ -212,7 +212,7 @@ struct Vtx { simd_float3 pos, normal, color; };
             v[f*6+k].color = c[f];
         }
     }
-    // sol
+    // floor
     simd_float3 g[4] = {
         simd_make_float3(-5,-1.2,-5), simd_make_float3(5,-1.2,-5),
         simd_make_float3(5,-1.2,5), simd_make_float3(-5,-1.2,5)
@@ -225,7 +225,7 @@ struct Vtx { simd_float3 pos, normal, color; };
     }
     _vb = [_device newBufferWithBytes:v length:sizeof(v) options:MTLResourceStorageModeShared];
 
-    // PSO scène
+    // scene PSO
     NSError *err = nil;
     id<MTLLibrary> lib = [_device newLibraryWithSource:[NSString stringWithUTF8String:kSceneShaderSrc] options:nil error:&err];
     if (!lib) { NSLog(@"scene lib: %@", err); return self; }
@@ -247,7 +247,7 @@ struct Vtx { simd_float3 pos, normal, color; };
     _scenePSO = [_device newRenderPipelineStateWithDescriptor:pd error:&err];
     if (!_scenePSO) NSLog(@"scene pso: %@", err);
 
-    // PSO post
+    // post PSO
     id<MTLLibrary> lib2 = [_device newLibraryWithSource:[NSString stringWithUTF8String:kPostShaderSrc] options:nil error:&err];
     MTLRenderPipelineDescriptor *pd2 = [MTLRenderPipelineDescriptor new];
     pd2.vertexFunction = [lib2 newFunctionWithName:@"vmain"];
@@ -256,7 +256,7 @@ struct Vtx { simd_float3 pos, normal, color; };
     _postPSO = [_device newRenderPipelineStateWithDescriptor:pd2 error:&err];
     if (!_postPSO) NSLog(@"post pso: %@", err);
 
-    // textures par œil + depth
+    // per-eye textures + depth
     MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
         width:EYE_W height:EYE_H mipmapped:NO];
     td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
@@ -280,7 +280,7 @@ struct Vtx { simd_float3 pos, normal, color; };
 
     id<MTLCommandBuffer> cb = [_queue commandBuffer];
 
-    // 1) rendu scène dans les 2 textures œil
+    // 1) render scene into the 2 eye textures
     for (int eye = 0; eye < 2; eye++) {
         MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
         rp.colorAttachments[0].texture = _eyeTex[eye];
@@ -300,7 +300,7 @@ struct Vtx { simd_float3 pos, normal, color; };
 
         float ipd = 0.0624f;
         simd_float3 eyePos = eye == 0 ? simd_make_float3(-ipd/2, 0, 0) : simd_make_float3(ipd/2, 0, 0);
-        // caméra: position monde = eyePos, orientation = head (world = R_head * local)
+        // camera: world position = eyePos, orientation = head (world = R_head * local)
         simd_float3 c0 = quat_rotate(head, simd_make_float3(1,0,0));
         simd_float3 c1 = quat_rotate(head, simd_make_float3(0,1,0));
         simd_float3 c2 = quat_rotate(head, simd_make_float3(0,0,1));
@@ -317,7 +317,7 @@ struct Vtx { simd_float3 pos, normal, color; };
             simd_make_float4(0, tf, 0, 0),
             simd_make_float4(0, 0, ff/(fn-ff), -1),
             simd_make_float4(0, 0, ff*fn/(fn-ff), 0));
-        // rotation lente de la scène + translation (Rodrigues autour de Y, puis translate)
+        // slow scene rotation + translation (Rodrigues around Y, then translate)
         float ca = cosf(_angle), sa = sinf(_angle);
         simd_float4x4 rotY = mat4_cols(
             simd_make_float4(ca, 0, -sa, 0),
@@ -338,7 +338,7 @@ struct Vtx { simd_float3 pos, normal, color; };
         [enc endEncoding];
     }
 
-    // 2) post-traitement distorsion vers le panneau 2880x1440
+    // 2) distortion post-process to the 2880x1440 panel
     MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
     rp.colorAttachments[0].texture = drawable.texture;
     rp.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -346,7 +346,7 @@ struct Vtx { simd_float3 pos, normal, color; };
     rp.colorAttachments[0].storeAction = MTLStoreActionStore;
     id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rp];
     [enc setRenderPipelineState:_postPSO];
-    // paramètres de distorsion lus de wmr_config.json (voie verte), centre par œil
+    // distortion parameters read from wmr_config.json (green channel), centre per eye
     float cx = 717.78f, cy = 713.92f, k1 = 5.202e-07f, k2 = -1.146e-13f, k3 = 1.691e-18f;
     for (int eye = 0; eye < 2; eye++) {
         struct { simd_float2 center; float k1, k2, k3; } p;
@@ -375,7 +375,7 @@ struct Vtx { simd_float3 pos, normal, color; };
     NSScreen *screen = NSScreen.mainScreen;
     for (NSScreen *s in NSScreen.screens)
         if ([s.localizedName containsString:@"MR"]) screen = s;
-    NSLog(@"[demo] écran: %@ %@", screen.localizedName, NSStringFromRect(screen.frame));
+    NSLog(@"[demo] display: %@ %@", screen.localizedName, NSStringFromRect(screen.frame));
 
     NSRect frame = screen.frame;
     _window = [[NSWindow alloc] initWithContentRect:frame

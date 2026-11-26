@@ -302,9 +302,9 @@ static void releaseSurface(IOSurfaceRef s)
     os_unfair_lock_unlock(&_lock);
 }
 
-- (BOOL)startRecording:(NSString *)path
+- (BOOL)startRecording:(NSString *)path microphone:(BOOL)microphone
 {
-    DeskRecorder *recorder = [[DeskRecorder alloc] initWithDevice:_device path:path width:1920 height:1080 fps:30];
+    DeskRecorder *recorder = [[DeskRecorder alloc] initWithDevice:_device path:path width:1920 height:1080 fps:30 microphone:microphone];
     os_unfair_lock_lock(&_lock);
     if (recorder) _recorder = recorder;
     os_unfair_lock_unlock(&_lock);

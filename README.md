@@ -1,171 +1,176 @@
-# Lenovo Explorer (WMR) sur macOS
+# Lenovo Explorer (WMR) on macOS
 
-Le casque Lenovo Explorer n'a plus de support (WMR retiré de Windows 11 24H2, rien sur macOS).
-Ce dépôt le fait revivre sur un Mac : un petit runtime userspace et `wmr_desk`, qui affiche le bureau
-macOS sur un à trois grands écrans virtuels autour de soi, avec suivi de tête et pavage des fenêtres au clavier.
+The Lenovo Explorer headset is no longer supported (WMR was removed from Windows 11 24H2, and there
+is nothing for macOS). This repo brings it back to life on a Mac: a small userspace runtime and
+`wmr_desk`, which shows the macOS desktop on one to three large virtual screens around you, with
+head tracking and keyboard window tiling.
 
-Détails techniques, état de validation et pièges : [HANDOFF.md](HANDOFF.md).
+## Requirements
 
-## Prérequis
+- Headset plugged in via HDMI + USB 3 (macOS sees it as an `MR` display, 2880×1440 at 90 Hz).
+- `brew install hidapi libusb`, Xcode command line tools.
+- macOS permissions for the app that launches `wmr_desk`: Screen Recording, Accessibility.
 
-- Casque branché en HDMI + USB 3 (macOS le voit comme un écran `MR` 2880×1440 à 90 Hz).
-- `brew install hidapi libusb`, outils en ligne de commande Xcode.
-- Permissions macOS pour l'app qui lance `wmr_desk` : Enregistrement de l'écran, Accessibilité.
-
-## Utilisation
+## Usage
 
 ```bash
 make all
-make start      # démarre le bureau VR en arrière-plan (journal : /tmp/wmr_desk.log)
-make status     # images par seconde, suivi, capteur de présence
+make start      # starts the VR desktop in the background (log: /tmp/wmr_desk.log)
+make status     # frames per second, tracking, presence sensor
 make stop
 ```
 
-Au démarrage, deux écrans virtuels (1440×900 HiDPI) apparaissent : « WMR Desk », devant soi, devient
-l'écran principal (le Dock, la barre de menus et les fenêtres y passent) ; le second est à sa droite.
-Le casque les affiche. En quittant, tout revient sur le casque, ou sur le moniteur s'il y en a un.
-Mettre le casque recentre l'écran devant soi ; regarder vers le bas montre le clavier par les caméras.
+On start, two virtual screens (1440×900 HiDPI) appear: "WMR Desk", in front of you, becomes the
+main display (the Dock, menu bar and windows move there); the second one is to its right. The
+headset shows them. On quit, everything goes back to the headset, or to the monitor if there is one.
+Putting the headset on recenters the screen in front of you; looking down shows the keyboard through
+the cameras.
 
-### Avec un moniteur branché
+### With a monitor plugged in
 
-Le bureau est là où l'on regarde : dans le casque quand il est porté, sur le moniteur sinon.
+The desktop is where you look: in the headset when it is worn, on the monitor otherwise.
 
-- Casque posé au lancement : rien ne bouge, le bureau reste sur le moniteur.
-- Prendre le casque le rallume en 5 secondes et y amène les fenêtres.
-- Le reposer rend le bureau au moniteur après 30 secondes (2 minutes si son capteur n'a rien dit).
-- Chaque côté retrouve ses fenêtres où il les avait laissées.
+- Headset lying down at launch: nothing moves, the desktop stays on the monitor.
+- Picking up the headset turns it on in 5 seconds and brings the windows there.
+- Putting it back gives the desktop back to the monitor after 30 seconds (2 minutes if its sensor
+  said nothing).
+- Each side finds its windows where it left them.
 
-Posé et immobile depuis 2 minutes, le casque s'éteint pour ne pas chauffer : plus de signal vidéo (sa
-dalle le suit) ni de caméras. Le bureau reste utilisable par le partage d'écran. Le reprendre en main le
-rallume en deux secondes, Ctrl+Alt+Cmd+R aussi. « Switch the headset off until it is picked up » dans le
-menu l'éteint tout de suite ; `./build/wmr_desk ctl wake` le rallume à la main. Éteint, il reste tiède
-(l'électronique est alimentée par l'USB) : seul le débrancher le refroidit tout à fait.
-Les réglages (taille, nombre d'écrans, dispositions, luminosité) sont mémorisés d'un lancement à l'autre.
+Lying still for 2 minutes, the headset switches off so it does not heat up: no more video signal
+(its panel follows it) nor cameras. The desktop stays usable through screen sharing. Picking it up
+turns it back on in two seconds, Ctrl+Alt+Cmd+R too. "Switch the headset off until it is picked up"
+in the menu turns it off right away; `./build/wmr_desk ctl wake` turns it back on by hand. Off, it
+stays lukewarm (the electronics are powered by USB): only unplugging it cools it down completely.
+Settings (size, number of screens, layouts, brightness) are remembered from one run to the next.
 
-### Le menu : un appui bref sur Ctrl+Alt
+### The menu: a short press of Ctrl+Alt
 
-Il s'ouvre là où l'on regarde et liste les fenêtres (la précédente est présélectionnée, comme Cmd+Tab),
-les apps sans fenêtre visible, puis toutes les actions. Dès qu'on tape, il propose aussi les apps
-installées qui ne tournent pas.
+It opens where you look and lists the windows (the previous one is preselected, like Cmd+Tab),
+apps without a visible window, then all the actions. As soon as you type, it also offers installed
+apps that are not running.
 
-- Taper filtre la liste ; ↑ ↓ ou la souris choisissent ; Entrée valide ; Échap ou Ctrl+Alt ferme.
-- Maj+Entrée amène la fenêtre choisie devant soi au lieu d'aller à elle.
-- Le menu reste ouvert pour ce qu'on répète : taille, distance, luminosité, disposition, décor.
-- Il passe devant les fenêtres libres, et la souris le rejoint dès qu'elle bouge.
-- Ouvert en regardant ailleurs que les écrans, il prend le bord le plus proche et un message dit où.
+- Typing filters the list; ↑ ↓ or the mouse choose; Enter validates; Esc or Ctrl+Alt closes.
+- Shift+Enter brings the chosen window in front of you instead of going to it.
+- The menu stays open for repeated actions: size, distance, brightness, layout, backdrop.
+- It goes in front of floating windows, and the mouse joins it as soon as it moves.
+- Opened while looking away from the screens, it takes the closest edge and a message says where.
 
-### Le pointeur suit le regard
+### The pointer follows the gaze
 
-Dès que la souris bouge, le pointeur arrive sur l'écran (ou la fenêtre libre) que l'on regarde. Faire
-défiler ou glisser-déposer ne le déplace pas. Une fois arrivé, il repart à la main sans être rappelé.
-Se coupe dans le menu : « Pointer follows the gaze ».
+As soon as the mouse moves, the pointer arrives on the screen (or floating window) you are looking
+at. Scrolling or drag-and-drop does not move it. Once there, it leaves by hand without being called
+back. Turn it off in the menu: "Pointer follows the gaze".
 
-Une fenêtre libre devant un écran se rejoint aussi sans regarder : le pointeur passe sur elle en entrant
-dans sa surface, et retourne à l'écran en sortant par son bord. Seule devant le décor, elle se rejoint
-en la regardant (même réglage coupé) ou avec Ctrl+Alt+Cmd+M.
+A floating window in front of a screen can also be joined without looking: the pointer moves onto it
+when entering its surface, and goes back to the screen when leaving through its edge. Only in front
+of the backdrop, it is joined by looking at it (even with the setting off) or with Ctrl+Alt+Cmd+M.
 
-### Fenêtres libres
+### Floating windows
 
-Ctrl+Alt+Cmd+F sort la fenêtre active des écrans et l'accroche là où l'on regarde : au-dessus, sur le
-côté… Quatre au plus. Elle reste utilisable : la regarder et bouger la souris y amène le pointeur.
+Ctrl+Alt+Cmd+F takes the active window out of the screens and hangs it where you look: above, on
+the side… Four at most. It stays usable: looking at it and moving the mouse brings the pointer there.
 
-- La déplacer : la regarder, maintenir Ctrl+Alt et tourner la tête, elle suit ; la souris affine ;
-  relâcher la pose. Par le menu (« Move the floating window I look at »), un appui sur Ctrl+Alt la pose.
-- F de nouveau en la regardant la repose sur l'écran derrière elle (ou « Put the floating window back
-  on a screen » dans le menu) ; en regardant ailleurs, F l'amène là.
-- Maj+↑ / Maj+↓ en la regardant change sa taille à elle.
-- « The floating window I look at follows me » dans le menu la rend suiveuse : elle reste dans un coin
-  du champ de vision quand on tourne la tête, et on peut toujours la regarder en face. La même entrée
-  la lâche là où elle se trouve : elle reste une fenêtre libre.
-- L'app s'en souvient : sa fenêtre se raccroche au même endroit à chaque lancement, jusqu'à ce qu'on la
-  repose sur un écran.
+- To move it: look at it, hold Ctrl+Alt and turn your head, it follows; the mouse refines; release
+  the pose. From the menu ("Move the floating window I look at"), a press of Ctrl+Alt drops it.
+- F again while looking at it puts it back on the screen behind it (or "Put the floating window back
+  on a screen" in the menu); while looking elsewhere, F brings it there.
+- Shift+↑ / Shift+↓ while looking at it changes its own size.
+- "The floating window I look at follows me" in the menu makes it tag along: it stays in a corner
+  of the field of view when you turn your head, and you can still look at it straight on. The same
+  entry drops it where it is: it stays a floating window.
+- The app remembers: its window hangs at the same place at each launch, until you put it back on a
+  screen.
 
-### Les écrans suivent (canapé, chaise pivotante)
+### Screens follow you (sofa, swivel chair)
 
-« Screens follow me » dans le menu : dès qu'on reste une seconde et demie sans aucun écran en vue, ils
-reviennent devant soi. Le recentrage se fait en glissant, pas d'un coup.
+"Screens follow me" in the menu: as soon as you stay a second and a half with no screen in view,
+they come back in front of you. Recentering glides, it does not jump.
 
-### Les écrans restent en place
+### Screens stay in place
 
-Les deux caméras du casque observent la pièce et retirent la dérive du gyroscope : plus besoin de
-recentrer au fil des heures. Il faut de la lumière ; dans le noir le cap dérive de nouveau, puis se
-recale quand elle revient. Se coupe dans le menu : « Drift correction by the cameras ».
+The headset's two cameras watch the room and remove the gyroscope drift: no need to recenter over
+the hours. It needs light; in the dark the heading drifts again, then relocks when light comes back.
+Turn it off in the menu: "Drift correction by the cameras".
 
-### Décor
+### Backdrop
 
-Par défaut une salle sombre. `make scenes` télécharge trois photos 360° libres (polyhaven.com) ; « Next
-backdrop » dans le menu passe de l'une à l'autre. Toute photo équirectangulaire déposée dans le dossier
-des décors (« Open the backdrops folder ») s'ajoute à la liste.
+By default a dark room. `make scenes` downloads three free 360° photos (polyhaven.com); "Next
+backdrop" in the menu switches from one to the next. Any equirectangular photo dropped in the
+backdrops folder ("Open the backdrops folder") is added to the list.
 
-### Enregistrer ce que montre le casque
+### Record what the headset shows
 
-Ctrl+Alt+Cmd+V démarre un film, V de nouveau l'arrête (ou « Record what the headset shows » dans le menu).
-Le film est une vue à plat de ce que l'on regarde, sans la déformation des lentilles : 1920×1080,
-30 images par seconde, H.264, horizon de niveau et mouvements de tête adoucis, avec le son que joue le
-Mac (pas le micro). Un point rouge en haut à droite rappelle l'enregistrement ; il n'est pas dans le
-film. Les fichiers vont dans `~/Movies/WMR Desk`. Quitter ou mettre en veille termine le film proprement.
+Ctrl+Alt+Cmd+V starts a movie, V again stops it (or "Record what the headset shows" in the menu).
+The movie is a flat view of what you look at, without the lens distortion: 1920×1080, 30 frames per
+second, H.264, level horizon and smoothed head movements, with the sound the Mac plays and the
+microphone, mixed. The microphone is the default macOS input (System Settings > Sound); turn it off
+in the menu: "Microphone in the recordings". A red dot in the top right corner reminds you of the
+recording; it is not in the movie. Files go to `~/Movies/WMR Desk`. Quitting or sleeping ends the
+movie cleanly.
 
-### Les raccourcis directs
+### Direct shortcuts
 
-Tous se font avec Ctrl+Alt+Cmd. Cmd est la touche Windows (ou GUI, Super) d'un clavier PC ; Alt est la
-touche que macOS appelle Option.
+All with Ctrl+Alt+Cmd. Cmd is the Windows key (or GUI, Super) on a PC keyboard; Alt is the key
+macOS calls Option.
 
-| Touche | Action |
+| Key | Action |
 |---|---|
-| R | Recentrer les écrans devant soi |
-| M | Amener le pointeur là où l'on regarde |
-| ← / → | Fenêtre active sur la moitié gauche / droite ; une seconde fois : écran voisin |
-| ↑ / ↓ | Fenêtre active en plein écran / centrée |
-| G | Amener la fenêtre active sur l'écran que l'on regarde |
-| F | Accrocher la fenêtre active là où l'on regarde, hors des écrans |
-| S | Envoyer la fenêtre active sur l'écran suivant |
-| T | Disposition automatique de l'écran : libre, maître + pile, grille, une à la fois |
-| 1 / 2 / 3 | Nombre d'écrans virtuels (centre, puis droite, puis gauche) |
-| Z / X | Texte plus gros / plus petit (taille du bureau) |
-| Maj+↑ / Maj+↓ | Écrans plus grands / plus petits |
-| Maj+← / Maj+→ | Écrans plus près / plus loin |
-| B / N | Image plus lumineuse / plus sombre |
-| C | Courbe / plat |
-| P | Caméras : sous les écrans (clavier), partout, coupées |
-| V | Démarrer / arrêter l'enregistrement vidéo |
-| H | Afficher les raccourcis |
-| Q | Quitter |
+| R | Recenter the screens in front of you |
+| M | Bring the pointer where you look |
+| ← / → | Active window on the left / right half; a second time: neighbouring screen |
+| ↑ / ↓ | Active window full screen / centred |
+| G | Bring the active window to the screen you look at |
+| F | Hang the active window where you look, off the screens |
+| S | Send the active window to the next screen |
+| T | Automatic layout of the screen: free, master + stack, grid, one at a time |
+| 1 / 2 / 3 | Number of virtual screens (centre, then right, then left) |
+| Z / X | Larger / smaller text (desktop size) |
+| Shift+↑ / Shift+↓ | Larger / smaller screens |
+| Shift+← / Shift+→ | Screens closer / farther |
+| B / N | Brighter / dimmer image |
+| C | Curved / flat |
+| P | Cameras: under the screens (keyboard), everywhere, off |
+| V | Start / stop the video recording |
+| H | Show the shortcuts |
+| Q | Quit |
 
-Les mêmes actions sont dans le menu `VR` de la barre de menus et en ligne de commande :
-`./build/wmr_desk ctl recenter`, ou `ctl menu` pour le menu. Liste complète : `./build/wmr_desk --help`.
+The same actions are in the `VR` menu of the menu bar and on the command line:
+`./build/wmr_desk ctl recenter`, or `ctl menu` for the menu. Full list: `./build/wmr_desk --help`.
 
 ### Stream Deck
 
-`make buttons` écrit dans `~/Applications/WMRDesk Buttons` une petite app par commande (menu, recentrer,
-accrocher, écran suivant, décor, disposition, veille, réveil) et l'image de sa touche. Dans l'app Stream
-Deck : action « Système > Ouvrir » sur une touche, choisir l'app, puis son image.
+`make buttons` writes to `~/Applications/WMRDesk Buttons` a small app per command (menu, recenter,
+hang, next screen, backdrop, layout, standby, wake) and its key image. In the Stream Deck app:
+"System > Open" action on a key, choose the app, then its image.
 
-## Démarrage automatique
+## Auto-start
 
 ```bash
-make install-agent      # make uninstall-agent pour revenir en arrière
-make check-agent        # les deux autorisations sont-elles accordées ?
+make install-agent      # make uninstall-agent to revert
+make check-agent        # are the two permissions granted?
 ```
 
-L'app est copiée dans `~/Applications/WMRDesk.app` et lancée à l'ouverture de session dès que le casque est
-branché (journal : `~/Library/Logs/wmr_desk.log`). Elle a sa propre identité : lui accorder
-**Enregistrement de l'écran** et **Accessibilité** dans Réglages Système > Confidentialité et sécurité
-(macOS le propose à l'installation). `make restart-agent` passe la main à l'agent sans fermer la session.
-Après Ctrl+Alt+Cmd+Q, l'agent ne relance rien : `open ~/Applications/WMRDesk.app`.
+The app is copied to `~/Applications/WMRDesk.app` and launched at login as soon as the headset is
+plugged in (log: `~/Library/Logs/wmr_desk.log`). It has its own identity: grant it **Screen
+Recording** and **Accessibility** in System Settings > Privacy & Security (macOS offers it at install
+time). `make restart-agent` hands over to the agent without logging out. After Ctrl+Alt+Cmd+Q, the
+agent does not relaunch anything: `open ~/Applications/WMRDesk.app`.
 
-Signée ad hoc, l'app perd ces autorisations à chaque recompilation. Pour les garder, la signer avec une
-identité de développeur : `make install-agent SIGN_ID="Apple Development: …"`. Une ligne
-`SIGN_ID := Apple Development: …` dans un fichier `.signing.mk` rend ce choix permanent.
+Signed ad hoc, the app loses these permissions at every rebuild. To keep them, sign it with a
+developer identity: `make install-agent SIGN_ID="Apple Development: …"`. A line
+`SIGN_ID := Apple Development: …` in a `.signing.mk` file makes this choice permanent.
 
-## Limites
+## Limitations
 
-- Suivi 3DOF (rotation seule). La correction de dérive suppose une pièce immobile et assez lointaine :
-  casque porté, elle a rattrapé une vraie dérive, mais ses erreurs n'ont pas été mesurées. En cas de
-  doute, Ctrl+Alt+Cmd+R recentre.
-- 34 à 45 ms entre le rendu et la dalle, imposés par macOS et compensés par prédiction : si l'écran traîne
-  ou rebondit quand la tête bouge, ajuster avec `./build/wmr_desk ctl predict+` ou `predict-`.
-- Si `wmr_desk` est tué pendant que le casque est éteint, le casque reste éteint : le relancer
-  (`make start`, ou l'agent s'en charge) le rallume.
-- L'écran de verrouillage et la fenêtre de login échappent au rendu VR : session verrouillée, macOS
-  n'affiche plus rien de `wmr_desk`. Leur lisibilité dans le casque n'a pas été vérifiée.
-- Si le pointeur se comporte mal, `./build/wmr_desk ctl cursor:captured` revient à celui de la capture d'écran.
+- 3DOF tracking (rotation only). Drift correction assumes a still and fairly distant room: worn on
+  the head, it has caught a real drift, but its errors were not measured. In doubt, Ctrl+Alt+Cmd+R
+  recenters.
+- 34 to 45 ms between rendering and the panel, imposed by macOS and compensated by prediction: if
+  the screen lags or bounces when the head moves, adjust with `./build/wmr_desk ctl predict+` or
+  `predict-`.
+- If `wmr_desk` is killed while the headset is off, the headset stays off: relaunching it
+  (`make start`, or the agent does it) turns it back on.
+- The lock screen and login window escape the VR render: locked session, macOS no longer shows
+  anything from `wmr_desk`. Their legibility in the headset was not verified.
+- If the pointer misbehaves, `./build/wmr_desk ctl cursor:captured` falls back to the one from the
+  screen capture.

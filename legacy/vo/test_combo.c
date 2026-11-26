@@ -1,4 +1,4 @@
-/* test_combo.c — A) libusb caméras seules ; B) hidapi IMU + libusb caméras en parallèle. */
+/* test_combo.c — A) libusb cameras alone; B) hidapi IMU + libusb cameras in parallel. */
 #include <libusb.h>
 #include <hidapi.h>
 #include <stdio.h>
@@ -51,7 +51,7 @@ int main(int argc, char **argv)
 
     int rc = cam_test("B-avec-hidapi");
     n = hid_read_timeout(h, buf, sizeof(buf), 500);
-    printf("[B] hid_read après cam -> %d (id=%02x)\n", n, n > 0 ? buf[0] : 0);
+    printf("[B] hid_read after cam -> %d (id=%02x)\n", n, n > 0 ? buf[0] : 0);
     hid_close(h);
     hid_exit();
     return rc;

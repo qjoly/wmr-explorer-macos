@@ -1,9 +1,9 @@
 /*
- * wmr_probe.c — Sonde du Lenovo Explorer (WMR) sur macOS.
+ * wmr_probe.c — Probe of the Lenovo Explorer (WMR) on macOS.
  *
- * Basé sur le driver WMR de Monado (gitlab.freedesktop.org/monado/monado,
- * src/xrt/drivers/wmr) : protocole HID "HoloLens Sensors" (IMU + config),
- * périphérique compagnon "QHMD", et interface caméra USB3 Cypress.
+ * Based on Monado's WMR driver (gitlab.freedesktop.org/monado/monado,
+ * src/xrt/drivers/wmr): "HoloLens Sensors" HID protocol (IMU + config),
+ * "QHMD" companion device, and Cypress USB3 camera interface.
  *
  * Compile:
  *   clang -O2 -I/opt/homebrew/include/hidapi -I/opt/homebrew/include/libusb-1.0 \
@@ -18,7 +18,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "wmr_config_key.h" /* clé XOR 1024 octets (Monado wmr_config_key.h) */
+#include "wmr_config_key.h" /* 1024-byte XOR key (Monado wmr_config_key.h) */
 
 #define MS_HOLOLENS_VID 0x045e
 #define HOLOLENS_SENSORS_PID 0x0659
@@ -35,7 +35,7 @@ static uint64_t rd64(const uint8_t **p) { uint64_t v = 0; for (int i = 0; i < 8;
 
 static void print_hid_devices(void)
 {
-    printf("=== Périphériques HID (hidapi) ===\n");
+    printf("=== HID devices (hidapi) ===\n");
     struct hid_device_info *devs = hid_enumerate(0, 0);
     for (struct hid_device_info *d = devs; d; d = d->next) {
         printf("  VID=%04x PID=%04x usage_page=%04x usage=%04x product='%ls' serial='%ls' path=%s\n",
@@ -69,11 +69,11 @@ static int probe_imu(void)
         if (n <= 0) continue;
         packets++;
         const uint8_t *p = buf;
-        /* hidapi macOS peut préfixer l'ID de rapport ; le packet capteur a id 0x01 */
+        /* macOS hidapi may prefix the report ID; the sensor packet has id 0x01 */
         if (buf[0] == 0x01 && n >= 345) p += 1;
-        else { if (packets <= 8) printf("[IMU] paquet id=%02x size=%d\n", buf[0], n); continue; }
+        else { if (packets <= 8) printf("[IMU] packet id=%02x size=%d\n", buf[0], n); continue; }
         sensor_packets++;
-        p += 0; /* id déjà consommé */
+        p += 0; /* id already consumed */
         p += 8; /* temperature[4] */
         uint64_t gts[4];
         for (int i = 0; i < 4; i++) gts[i] = rd64(&p);
@@ -82,7 +82,7 @@ static int probe_imu(void)
         p += 32; /* accel_timestamp[4] */
         int32_t accel[3][4];
         for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) { accel[i][j] = (int32_t)rd32(&p); }
-        /* décodage comme Monado : moyenne des 8 échantillons du groupe 3 (dernier) */
+        /* decode like Monado: mean of the 8 samples of group 3 (last) */
         for (int ax = 0; ax < 3; ax++) {
             int sum = 0; for (int j = 0; j < 8; j++) sum += gyro[ax][8 * 3 + j];
             last_gyro[ax] = sum * 0.001 * 0.125;
@@ -92,7 +92,7 @@ static int probe_imu(void)
     }
     printf("[IMU] paquets lus=%d, paquets capteurs=%d\n", packets, sensor_packets);
     if (sensor_packets > 0)
-        printf("[IMU] dernier échantillon: gyro=(%.4f %.4f %.4f) accel=(%.4f %.4f %.4f) ts=%llu (x100ns)\n",
+        printf("[IMU] last sample: gyro=(%.4f %.4f %.4f) accel=(%.4f %.4f %.4f) ts=%llu (x100ns)\n",
                last_gyro[0], last_gyro[1], last_gyro[2], last_accel[0], last_accel[1], last_accel[2],
                (unsigned long long)last_ts);
     hid_close(holo);
@@ -170,23 +170,23 @@ static int probe_config(void)
         printf("[CFG] JSON config (%u octets) -> wmr_config.json\n", json_size - 2);
         FILE *f = fopen("wmr_config.json", "w");
         if (f) { fwrite(j, 1, json_size - 2, f); fclose(f); }
-        printf("---- début JSON ----\n%.600s\n--------------------\n", (char *)j);
+        printf("---- JSON start ----\n%.600s\n--------------------\n", (char *)j);
     }
     free(data);
     hid_close(holo);
     return 0;
 }
 
-/* ---- Caméras via USB3 Cypress 04b4:6504 ---- */
+/* ---- Cameras via USB3 Cypress 04b4:6504 ---- */
 static int probe_cameras(void)
 {
     libusb_context *ctx = NULL;
-    if (libusb_init(&ctx) < 0) { printf("[CAM] libusb_init KO\n"); return -1; }
+    if (libusb_init(&ctx) < 0) { printf("[CAM] libusb_init failed\n"); return -1; }
     libusb_set_option(ctx, LIBUSB_OPTION_LOG_LEVEL, LIBUSB_LOG_LEVEL_WARNING);
-    /* Monado réclame l'interface 3 du périphérique HoloLens Sensors (045e:0659) */
+    /* Monado claims interface 3 of the HoloLens Sensors device (045e:0659) */
     libusb_device_handle *dev = libusb_open_device_with_vid_pid(ctx, MS_HOLOLENS_VID, HOLOLENS_SENSORS_PID);
-    if (!dev) { printf("[CAM] 045e:0659 non trouvé\n"); libusb_exit(ctx); return -1; }
-    printf("[CAM] 045e:0659 ouvert (iface caméra = 3)\n");
+    if (!dev) { printf("[CAM] 045e:0659 not found\n"); libusb_exit(ctx); return -1; }
+    printf("[CAM] 045e:0659 opened (camera iface = 3)\n");
 
     libusb_device *d = libusb_get_device(dev);
     struct libusb_config_descriptor *cfg;
@@ -211,7 +211,7 @@ static int probe_cameras(void)
     printf("[CAM] claim interface 3 -> %d (%s)\n", r, libusb_error_name(r));
     if (r < 0) { libusb_close(dev); libusb_exit(ctx); return -1; }
 
-    /* OFF -> clear halt -> ON (réinit propre de la caméra) */
+    /* OFF -> clear halt -> ON (clean camera reset) */
     int transferred = 0;
     struct __attribute__((packed)) { uint32_t magic, len, cmd; } off0 = {0x2B6F6C44, 12, 0x82};
     libusb_bulk_transfer(dev, 0x05, (uint8_t *)&off0, sizeof(off0), &transferred, 1000);
@@ -243,7 +243,7 @@ static int probe_cameras(void)
                 if (frames == 1) {
                     FILE *f = fopen("wmr_cam_frame0.raw", "wb");
                     if (f) { fwrite(buf, 1, actual, f); fclose(f); }
-                    printf("[CAM] frame complète (%d octets) -> wmr_cam_frame0.raw\n", actual);
+                    printf("[CAM] complete frame (%d bytes) -> wmr_cam_frame0.raw\n", actual);
                 }
             } else if (r == 0) printf("[CAM] transfert court: %d octets\n", actual);
         } else {
@@ -251,7 +251,7 @@ static int probe_cameras(void)
             break;
         }
     }
-    printf("[CAM] frames reçues: %d\n", frames);
+    printf("[CAM] frames received: %d\n", frames);
 
     /* CMD_OFF */
     struct __attribute__((packed)) { uint32_t magic, len, cmd; } off_cmd = {
@@ -267,21 +267,21 @@ static int probe_cameras(void)
     return frames > 0 ? 0 : -1;
 }
 
-/* ---- Périphérique compagnon QHMD ---- */
+/* ---- QHMD companion device ---- */
 static void probe_qhmd(void)
 {
     hid_device *q = hid_open(LENOVO_VID, QHMD_PID, NULL);
-    if (!q) { printf("[QHMD] 17ef:b841 non ouvert\n"); return; }
+    if (!q) { printf("[QHMD] 17ef:b841 not opened\n"); return; }
     struct hid_device_info *info = hid_get_device_info(q);
-    printf("[QHMD] ouvert: product='%ls' serial='%ls'\n",
+    printf("[QHMD] opened: product='%ls' serial='%ls'\n",
            info->product_string ? info->product_string : L"?",
            info->serial_number ? info->serial_number : L"?");
-    free(info); /* alloué par hidapi (malloc) */
-    /* essaie quelques feature reports connus (activation générique WMR) */
+    free(info); /* allocated by hidapi (malloc) */
+    /* tries a few known feature reports (generic WMR activation) */
     for (uint8_t rid = 1; rid <= 0x20; rid += 0x0f) {
         uint8_t buf[64] = {rid};
         int r = hid_get_feature_report(q, buf, sizeof(buf));
-        if (r > 0) printf("[QHMD] feature report 0x%02x -> %d octets: %02x %02x %02x %02x\n", rid, r,
+        if (r > 0) printf("[QHMD] feature report 0x%02x -> %d bytes: %02x %02x %02x %02x\n", rid, r,
                           buf[0], buf[1], buf[2], buf[3]);
     }
     hid_close(q);

@@ -5,6 +5,7 @@
 // on a window covering the panel. Windows are placed and tiled from the keyboard.
 #import "desk.h"
 
+#import <AVFoundation/AVFoundation.h>
 #import <Carbon/Carbon.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #include <dlfcn.h>
@@ -76,7 +77,7 @@ static void usage(void)
            "  screens  screens:N zoom+ zoom-\n"
            "  windows  left right full centre here send close layout float unfloat move tagalong\n"
            "  menu     menu (same as a tap of ctrl+option), menu:<text> types in it, menu:go, menu:bring\n"
-           "  other    pointer cursor:drawn|captured record (start or stop a movie) recordings-folder\n"
+           "  other    pointer cursor:drawn|captured record (start or stop a movie) microphone recordings-folder\n"
            "           standby wake help status quit\n"
            "  testing  pose:Y,P,R pose:live snapshot:/path.png stall drift:<deg/s>\n");
 }
@@ -126,7 +127,8 @@ static NSArray<NSArray *> *menuSections(void)
           @[@"Farther", @"farther", @"⇧→", @YES], @[@"Curved / flat", @"curved", @"C", @YES], @[@"Passthrough cameras", @"passthrough", @"P", @YES],
           @[@"Brighter", @"brighter", @"B", @YES], @[@"Dimmer", @"dimmer", @"N", @YES], @[@"Next backdrop", @"scene", @"", @YES],
           @[@"Open the backdrops folder", @"scenes-folder", @""]],
-        @[@[@"Record what the headset shows: start / stop", @"record", @"V"], @[@"Open the recordings folder", @"recordings-folder", @""]],
+        @[@[@"Record what the headset shows: start / stop", @"record", @"V"], @[@"Microphone in the recordings: on / off", @"microphone", @""],
+          @[@"Open the recordings folder", @"recordings-folder", @""]],
         @[@[@"Show shortcuts", @"help", @"H"], @[@"Switch the headset off until it is picked up", @"standby", @""],
           @[@"Quit VR desktop", @"quit", @"Q"]],
     ];
@@ -259,6 +261,7 @@ static OSStatus hotKeyPressed(EventHandlerCallRef next, EventRef event, void *us
     V3 _restUp;            // its tilt where it lies: the up direction in the head frame
     BOOL _compass;         // the cameras hold the heading
     BOOL _followGaze;      // the pointer joins the screen being looked at
+    BOOL _recordMicrophone; // the voice goes into the recordings
     CGPoint _lastPointer;
     double _pointerTravel; // recent mouse travel, in points
     int _gazeScreen;
@@ -295,6 +298,7 @@ static OSStatus hotKeyPressed(EventHandlerCallRef next, EventRef event, void *us
     _followGaze = ![_defaults objectForKey:@"followGaze"] || [_defaults boolForKey:@"followGaze"];
     _compass = ![_defaults objectForKey:@"compass"] || [_defaults boolForKey:@"compass"];
     _followMe = [_defaults boolForKey:@"followMe"];
+    _recordMicrophone = ![_defaults objectForKey:@"recordMicrophone"] || [_defaults boolForKey:@"recordMicrophone"];
     [self updateCameras];
     NSArray *layouts = [_defaults arrayForKey:@"layouts"];
     for (int i = 0; i < kMaxScreens; i++) _layouts[i] = (DeskLayout)(i < (int)layouts.count ? [layouts[i] intValue] % DeskLayoutCount : 0);
@@ -1117,9 +1121,21 @@ static NSString *recordingsFolder(void)
     stamp.dateFormat = @"yyyy-MM-dd HH.mm.ss";
     NSString *name = [NSString stringWithFormat:@"WMR Desk %@.mp4", [stamp stringFromDate:NSDate.date]];
     NSString *path = [recordingsFolder() stringByAppendingPathComponent:name];
-    if (![_renderer startRecording:path]) return [_renderer showHUD:@"The movie cannot be written" seconds:3];
-    NSLog(@"recording to %@", path);
-    [_renderer showNotice:@"Recording\nCtrl+Alt+Cmd+V stops" seconds:2.5];
+    BOOL microphone = [self microphoneAllowed];
+    if (![_renderer startRecording:path microphone:microphone]) return [_renderer showHUD:@"The movie cannot be written" seconds:3];
+    NSLog(@"recording to %@%@", path, microphone ? @", with the microphone" : @"");
+    [_renderer showNotice:microphone ? @"Recording, microphone on\nCtrl+Alt+Cmd+V stops" : @"Recording\nCtrl+Alt+Cmd+V stops" seconds:2.5];
+}
+
+// Whether the voice goes into the movie: wanted, and granted by macOS. Asked for only where the app
+// carries the sentence macOS shows then: without it, asking ends the process.
+- (BOOL)microphoneAllowed
+{
+    if (!_recordMicrophone) return NO;
+    AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+    if (status == AVAuthorizationStatusNotDetermined && [NSBundle.mainBundle objectForInfoDictionaryKey:@"NSMicrophoneUsageDescription"])
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {}];
+    return status == AVAuthorizationStatusAuthorized;
 }
 
 - (void)endRecording
@@ -1533,6 +1549,7 @@ static BOOL keyHeld(void)
     [_defaults setBool:_followGaze forKey:@"followGaze"];
     [_defaults setBool:_compass forKey:@"compass"];
     [_defaults setBool:_followMe forKey:@"followMe"];
+    [_defaults setBool:_recordMicrophone forKey:@"recordMicrophone"];
     [_defaults setObject:_scene ?: @"" forKey:@"scene"];
     [_defaults setInteger:_packed ? _packedCount : [self screenCount] forKey:@"screens"];
     [_defaults setInteger:gOptions.width forKey:@"desktopWidth"];
@@ -1707,6 +1724,10 @@ static BOOL keyHeld(void)
         [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:scenesFolder()]];
     } else if ([name isEqualToString:@"record"]) {
         [self toggleRecording];
+    } else if ([name isEqualToString:@"microphone"]) {
+        _recordMicrophone = !_recordMicrophone;
+        hud = !_recordMicrophone ? @"Recordings without the microphone"
+              : [self microphoneAllowed] ? @"Recordings with the microphone" : @"Allow the microphone in System Settings first";
     } else if ([name isEqualToString:@"recordings-folder"]) {
         [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:recordingsFolder()]];
     } else if ([name isEqualToString:@"follow"]) {
