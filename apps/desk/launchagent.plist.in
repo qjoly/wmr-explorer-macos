@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>io.github.wmr-explorer.desk</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@APP@/Contents/MacOS/wmr_desk</string>
+        <string>--agent</string>
+    </array>
+    <key>AssociatedBundleIdentifiers</key>
+    <string>io.github.wmr-explorer.desk</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <!-- Retried while the headset is unplugged; a clean quit (exit 0) stays quit. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>15</integer>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>StandardErrorPath</key>
+    <string>@HOME@/Library/Logs/wmr_desk.log</string>
+</dict>
+</plist>

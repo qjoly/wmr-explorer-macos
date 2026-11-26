@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lenovo Explorer — wmr_rt pose demo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #hud {
+    position: fixed; top: 8px; left: 10px; color: #7fff9f; z-index: 10;
+    font: 12px/1.4 monospace; text-shadow: 0 0 4px #000; white-space: pre;
+  }
+</style>
+</head>
+<body>
+<div id="hud">connecting to the runtime…</div>
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+
+const hud = document.getElementById('hud');
+const W = 2880, H = 1440; // headset panel, both eyes side by side
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+renderer.domElement.style.width = '100vw';
+renderer.domElement.style.height = '100vh';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a18);
+scene.fog = new THREE.Fog(0x0a0a18, 4, 14);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const dl = new THREE.DirectionalLight(0xffffff, 1.2);
+dl.position.set(0.5, 1, 0.6);
+scene.add(dl);
+
+// floor grid
+const grid = new THREE.GridHelper(12, 24, 0x335577, 0x223344);
+grid.position.y = -1.2;
+scene.add(grid);
+
+// scene: coloured cubes
+const cols = [0xff3333, 0x33ff55, 0x3366ff, 0xffcc22, 0xff44ff, 0x44ffee, 0xff8844];
+const centers = [[0,0.3,-3],[-2.5,0.4,-4],[2.5,0.4,-4],[-2.5,0.4,-1],[2.5,0.4,-1],[0,0.6,-6],[0,2.5,-3]];
+centers.forEach((c, i) => {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.5, 0.5),
+    new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.4 }));
+  m.position.set(c[0], c[1], c[2]);
+  m.rotation.y = i;
+  scene.add(m);
+});
+
+// stereo: two views side by side, without lens correction
+const camL = new THREE.PerspectiveCamera(100, 1, 0.05, 100);
+const camR = new THREE.PerspectiveCamera(100, 1, 0.05, 100);
+
+let ipd = 0.0624;
+let pose = { p: [0,0,0], q: [0,0,0,1], mode: 0, cam_hz: 0, imu_hz: 0 };
+let spin = 0;
+
+// WebSocket to pose_server
+const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+const ws = new WebSocket(`${proto}://${location.hostname || 'localhost'}:8765`);
+ws.onopen = () => hud.textContent = 'runtime connected';
+ws.onclose = () => { hud.textContent = 'runtime disconnected: start build/pose_server'; setTimeout(() => location.reload(), 2000); };
+ws.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.type !== 'pose') return;
+  pose = m;
+  ipd = m.ipd || ipd;
+  hud.textContent =
+    `mode=${m.mode === 2 ? '6DOF' : m.mode === 1 ? '3DOF' : '—'}  ` +
+    `pos=(${m.p[0].toFixed(2)}, ${m.p[1].toFixed(2)}, ${m.p[2].toFixed(2)})  ` +
+    `imu=${m.imu_hz.toFixed(0)}Hz cam=${m.cam_hz.toFixed(0)}Hz worn=${m.worn}`;
+};
+
+function animate() {
+  requestAnimationFrame(animate);
+  spin += 0.004;
+  // runtime head pose: y up, -z forward, same as a Three.js camera
+  const q = new THREE.Quaternion(pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
+  const p = new THREE.Vector3(pose.p[0], pose.p[1], pose.p[2]);
+  for (const [cam, side] of [[camL, -1], [camR, +1]]) {
+    cam.position.copy(p).add(new THREE.Vector3(side * ipd / 2, 0, 0).applyQuaternion(q));
+    cam.quaternion.copy(q);
+  }
+  scene.rotation.y = spin * 0.3;
+  // left and right halves of the panel
+  renderer.setScissor(0, 0, W / 2, H);       renderer.setViewport(0, 0, W / 2, H);
+  renderer.render(scene, camL);
+  renderer.setScissor(W / 2, 0, W / 2, H);   renderer.setViewport(W / 2, 0, W / 2, H);
+  renderer.render(scene, camR);
+}
+animate();
+</script>
+</body>
+</html>
