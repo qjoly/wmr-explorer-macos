@@ -45,11 +45,8 @@ To publish a version:
    gh release create v0.1.1 build/WMRDesk.zip --title v0.1.1 --notes ""
    ```
 
-2. In `qjoly/homebrew-tap`, set `version` and `sha256` in `Casks/wmr-desk.rb`.
-
-   ```bash
-   shasum -a 256 build/WMRDesk.zip
-   ```
+2. The cask in `qjoly/homebrew-tap` follows by itself within a day. To update it at once, run the
+   **Update formulae & README** workflow of the tap.
 
 ## Extras
 
