@@ -2,7 +2,9 @@
 BREW    := /opt/homebrew
 INCS    := -I runtime -I . -I$(BREW)/include/hidapi -I$(BREW)/include/libusb-1.0
 LIBS    := -L$(BREW)/lib -lhidapi -lusb-1.0
-CFLAGS  := -O2 -Wall -Wextra $(INCS)
+# Oldest macOS the binaries run on: left out, they demand the version of the Mac that built them.
+MACOS_MIN := 27.0
+CFLAGS  := -O2 -Wall -Wextra -mmacosx-version-min=$(MACOS_MIN) $(INCS)
 
 RT_OBJS := build/wmr_rt.o build/wmr_device.o build/wmr_calib.o build/wmr_fusion.o build/wmr_compass.o
 RT_HDRS := $(wildcard runtime/*.h)
@@ -23,7 +25,8 @@ build/eye_view: apps/eye_view.m build/wmr_calib.o
 
 # Linked aside then renamed: the binary is usually running while it gets rebuilt.
 build/wmr_desk: $(DESK_SRCS) $(wildcard apps/desk/*.h) $(RT_OBJS)
-	clang++ -std=c++17 -fobjc-arc -O2 -Wall $(INCS) $(DESK_SRCS) $(RT_OBJS) $(LIBS) $(DESK_FRAMEWORKS) -o $@.new
+	clang++ -std=c++17 -fobjc-arc -O2 -Wall -mmacosx-version-min=$(MACOS_MIN) -Wl,-headerpad_max_install_names \
+		$(INCS) $(DESK_SRCS) $(RT_OBJS) $(LIBS) $(DESK_FRAMEWORKS) -o $@.new
 	mv -f $@.new $@
 
 build:
@@ -110,11 +113,31 @@ AGENT     := $(HOME)/Library/LaunchAgents/$(BUNDLE_ID).plist
 INSTALL   := $(HOME)/Applications/WMRDesk.app
 PERMS     := /tmp/wmr_desk.permissions
 
+# The two Homebrew libraries travel inside the app, which then runs on a Mac without Homebrew.
+# Each is signed before the app that holds it.
+EMBEDDED := hidapi/lib/libhidapi.0.dylib libusb/lib/libusb-1.0.0.dylib
+
 app: build/wmr_desk
-	mkdir -p $(APP)/Contents/MacOS
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Frameworks
 	cp apps/desk/Info.plist $(APP)/Contents/Info.plist
 	cp build/wmr_desk $(APP)/Contents/MacOS/wmr_desk
+	@for lib in $(EMBEDDED); do \
+		inside=$(APP)/Contents/Frameworks/$$(basename $$lib); \
+		cp -f $(BREW)/opt/$$lib $$inside && chmod u+w $$inside && \
+		install_name_tool -id @executable_path/../Frameworks/$$(basename $$lib) $$inside && \
+		install_name_tool -change $(BREW)/opt/$$lib @executable_path/../Frameworks/$$(basename $$lib) $(APP)/Contents/MacOS/wmr_desk && \
+		codesign --force --sign "$(SIGN_ID)" $$inside || exit 1; \
+	done
 	codesign --force --sign "$(SIGN_ID)" $(APP)
+
+# The app and what installs it on another Mac, which needs neither Homebrew nor a compiler.
+DIST := build/WMRDesk
+dist: app
+	mkdir -p $(DIST)
+	ditto $(APP) $(DIST)/WMRDesk.app
+	cp apps/desk/install.sh apps/desk/launchagent.plist.in $(DIST)/
+	ditto -c -k --keepParent $(DIST) $(DIST).zip
+	@echo "$(DIST).zip: unzip it on the other Mac, then: sh WMRDesk/install.sh"
 
 # An ad-hoc signature changes with every build, which strands the privacy grants of the
 # previous one: they are dropped so that macOS asks again.
@@ -152,4 +175,4 @@ uninstall-agent:
 clean:
 	rm -rf build
 
-.PHONY: all test test-render run start stop status check scenes buttons app install install-agent check-agent restart-agent uninstall-agent clean
+.PHONY: all test test-render run start stop status check scenes buttons app dist install install-agent check-agent restart-agent uninstall-agent clean
