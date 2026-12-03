@@ -132,11 +132,14 @@ app: build/wmr_desk
 
 # The app and what installs it on another Mac, which needs neither Homebrew nor a compiler.
 DIST := build/WMRDesk
+# No resource forks nor extended attributes in the archive: plain unzip would turn them into stray
+# files inside the app, which breaks its signature.
 dist: app
+	rm -rf $(DIST) $(DIST).zip
 	mkdir -p $(DIST)
 	ditto $(APP) $(DIST)/WMRDesk.app
-	cp apps/desk/install.sh apps/desk/launchagent.plist.in $(DIST)/
-	ditto -c -k --keepParent $(DIST) $(DIST).zip
+	cp apps/desk/install.sh $(DIST)/
+	ditto -c -k --norsrc --noextattr --keepParent $(DIST) $(DIST).zip
 	@echo "$(DIST).zip: unzip it on the other Mac, then: sh WMRDesk/install.sh"
 
 # An ad-hoc signature changes with every build, which strands the privacy grants of the
@@ -147,15 +150,10 @@ install: app
 		tccutil reset ScreenCapture $(BUNDLE_ID); tccutil reset Accessibility $(BUNDLE_ID); fi || true
 	ditto $(APP) $(INSTALL)
 
-# Starts the VR desktop at login, as soon as the headset is plugged in. The last line makes
-# macOS show the privacy prompts of the installed app (Screen Recording, Accessibility).
-# The agent is only loaded again when it changed: macOS announces it every time.
+# Starts the VR desktop at login, as soon as the headset is plugged in, and makes macOS show the
+# privacy prompts of the installed app (Screen Recording, Accessibility).
 install-agent: install
-	sed -e "s|@APP@|$(INSTALL)|" -e "s|@HOME@|$(HOME)|" apps/desk/launchagent.plist.in > build/agent.plist
-	@if ! cmp -s build/agent.plist $(AGENT) || ! launchctl print gui/$$(id -u)/$(BUNDLE_ID) > /dev/null 2>&1; then \
-		launchctl bootout gui/$$(id -u)/$(BUNDLE_ID) 2>/dev/null; cp build/agent.plist $(AGENT); \
-		launchctl bootstrap gui/$$(id -u) $(AGENT); fi
-	open -n $(INSTALL) --args --request-permissions
+	$(INSTALL)/Contents/MacOS/wmr_desk --install-agent
 
 # Tells whether the installed app holds its permissions, without asking for them.
 check-agent:

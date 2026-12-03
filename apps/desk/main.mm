@@ -70,6 +70,7 @@ static void usage(void)
            "  --agent            started by launchd: exit quietly when an instance already runs\n"
            "  --request-permissions  show the macOS privacy prompts for this app, then exit\n"
            "  --check-permissions    tell whether this app holds them, without asking\n"
+           "  --install-agent        start this app now and at every login, as soon as the headset is plugged in\n"
            "  --make-button NAME COMMAND SYMBOL FOLDER BINARY  write a one-command app and its key image\n\n"
            "commands:\n"
            "  view     recenter followme bigger smaller closer farther curved passthrough brighter dimmer\n"
@@ -1990,6 +1991,58 @@ static int permissions(BOOL prompt)
     return screen && ax ? 0 : 1;
 }
 
+// Runs a system tool, found through PATH. Returns its exit status.
+static int run(NSString *tool, NSArray<NSString *> *arguments, BOOL quiet)
+{
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/env"];
+    task.arguments = [@[tool] arrayByAddingObjectsFromArray:arguments];
+    if (quiet) task.standardOutput = task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    if (![task launchAndReturnError:nil]) return -1;
+    [task waitUntilExit];
+    return task.terminationStatus;
+}
+
+// Starts the app at every login, as soon as the headset is plugged in: a LaunchAgent of the current
+// user that runs this very binary. launchd retries while the headset is unplugged; a clean quit
+// (exit 0) stays quit.
+static int installAgent(void)
+{
+    NSString *label = kDefaultsSuite, *binary = NSBundle.mainBundle.executablePath.stringByResolvingSymlinksInPath;
+    NSString *folder = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
+    NSString *plist = [folder stringByAppendingPathComponent:[label stringByAppendingPathExtension:@"plist"]];
+    NSString *domain = [NSString stringWithFormat:@"gui/%d", getuid()], *service = [domain stringByAppendingPathComponent:label];
+    NSDictionary *agent = @{
+        @"Label" : label,
+        @"ProgramArguments" : @[binary, @"--agent"],
+        @"AssociatedBundleIdentifiers" : label,
+        @"RunAtLoad" : @YES,
+        @"KeepAlive" : @{@"SuccessfulExit" : @NO},
+        @"ThrottleInterval" : @15,
+        @"ProcessType" : @"Interactive",
+        @"LimitLoadToSessionType" : @"Aqua",
+        @"StandardErrorPath" : [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Logs/wmr_desk.log"],
+    };
+    // Loaded again only when it changed: macOS announces a new background item every time.
+    BOOL current = [[NSDictionary dictionaryWithContentsOfFile:plist] isEqualToDictionary:agent] && run(@"launchctl", @[@"print", service], YES) == 0;
+    if (current) {
+        // Quit earlier, it stays quit until the next login: start it again.
+        run(@"launchctl", @[@"kickstart", service], YES);
+    } else {
+        run(@"launchctl", @[@"bootout", service], YES);
+        [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+        if (![agent writeToFile:plist atomically:YES] || run(@"launchctl", @[@"bootstrap", domain, plist], NO) != 0) {
+            fprintf(stderr, "the login agent could not be installed (%s)\n", plist.UTF8String);
+            return 1;
+        }
+    }
+    // Asked through LaunchServices: the privacy prompts then name the app, not the shell.
+    NSString *bundle = binary.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+    if ([bundle.pathExtension isEqualToString:@"app"]) run(@"open", @[@"-n", bundle, @"--args", @"--request-permissions"], NO);
+    printf("WMR Desk starts at every login, as soon as the headset is plugged in.\n");
+    return 0;
+}
+
 // A small app that sends one command, to put on a Stream Deck key ("System > Open"), and the image
 // for that key. `target` is the wmr_desk binary it will call.
 static int makeButton(NSString *name, NSString *command, NSString *symbol, NSString *folder, NSString *target)
@@ -2055,6 +2108,7 @@ int main(int argc, char **argv)
         if (argc >= 3 && !strcmp(argv[1], "ctl")) return sendCommand(argv[2]);
         if (argc >= 2 && !strcmp(argv[1], "--request-permissions")) return permissions(YES);
         if (argc >= 2 && !strcmp(argv[1], "--check-permissions")) return permissions(NO);
+        if (argc >= 2 && !strcmp(argv[1], "--install-agent")) return installAgent();
         if (argc >= 7 && !strcmp(argv[1], "--make-button"))
             return makeButton([@(argv[2]) stringByReplacingOccurrencesOfString:@"_" withString:@" "], @(argv[3]), @(argv[4]), @(argv[5]), @(argv[6]));
 
