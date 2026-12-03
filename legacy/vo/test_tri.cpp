@@ -1,4 +1,4 @@
-/* test_tri.cpp — triangulatePoints isolé avec points choisie DANS le champ des 2 caméras. */
+/* test_tri.cpp — triangulatePoints on its own, with points chosen INSIDE the field of both cameras. */
 #include <opencv2/opencv.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -40,7 +40,7 @@ int main() {
         b.push_back(Point2f((float)u1,(float)v1));
         truth.push_back(Point3f((float)x,(float)y,(float)z));
     }
-    printf("points dans les 2 FOV: %zu\n", a.size());
+    printf("points in both FOVs: %zu\n", a.size());
     auto check = [&](const char *tag, Mat &p4d) {
         int ok = 0; double errsum = 0;
         for (int i = 0; i < p4d.cols; i++) {
@@ -51,7 +51,7 @@ int main() {
             errsum += e;
             if (e < 0.05) ok++;
         }
-        printf("%s: %d/%zu a <5cm, err moy=%.4f m\n", tag, ok, a.size(), a.empty()?0:errsum/a.size());
+        printf("%s: %d/%zu within 5 cm, mean err=%.4f m\n", tag, ok, a.size(), a.empty()?0:errsum/a.size());
     };
     {
         Mat pts4d;

@@ -40,9 +40,9 @@ To publish a version:
 1. Tag it and attach the archive to a GitHub release.
 
    ```bash
-   git tag -s v0.1.0 -m "v0.1.0" && git push origin v0.1.0
+   git tag -s v0.1.1 -m "v0.1.1" && git push origin v0.1.1
    make dist SIGN_ID=-
-   gh release create v0.1.0 build/WMRDesk.zip --title v0.1.0 --notes ""
+   gh release create v0.1.1 build/WMRDesk.zip --title v0.1.1 --notes ""
    ```
 
 2. In `qjoly/homebrew-tap`, set `version` and `sha256` in `Casks/wmr-desk.rb`.

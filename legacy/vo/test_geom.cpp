@@ -1,5 +1,5 @@
-/* test_geom.cpp — détermine la convention géométrique stéréo HT0/HT1 :
- * vues synthétiques avec correspondances parfaites, puis recoverPose + triangulation. */
+/* test_geom.cpp — works out the HT0/HT1 stereo geometry convention:
+ * synthetic views with perfect correspondences, then recoverPose + triangulation. */
 #include <opencv2/opencv.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -40,7 +40,7 @@ int main() {
         b.push_back(Point2f((float)(c1.at<double>(0)/c1.at<double>(2)), (float)(c1.at<double>(1)/c1.at<double>(2))));
     }
 
-    // pose relative réelle entre les deux vues
+    // true relative pose between the two views
     Mat mask;
     Mat E = findEssentialMat(a, b, K, RANSAC, 0.999, 0.5, 1000, mask);
     Mat Rrec, trec;
@@ -49,10 +49,10 @@ int main() {
     Mat rv1; Rodrigues(R1, rv1);
     printf("recoverPose: inliers=%d/%zu angle=%.2f deg (R1 config: %.2f deg)\n",
            inl, a.size(), norm(rv)*180/CV_PI, norm(rv1)*180/CV_PI);
-    printf("t recuperee (norme %.3f, attendu ~%.3f): (%.3f %.3f %.3f)\n",
+    printf("recovered t (norm %.3f, expected ~%.3f): (%.3f %.3f %.3f)\n",
            norm(trec), norm(t1), trec.at<double>(0), trec.at<double>(1), trec.at<double>(2));
 
-    // triangulation avec P2 = K[R1|t1]
+    // triangulation with P2 = K[R1|t1]
     Mat pts4d;
     triangulatePoints(P1, P2, a, b, pts4d);
     double err = 0; int ok = 0, finite = 0;
@@ -65,7 +65,7 @@ int main() {
         if (e < 0.05) ok++;
         err += e;
     }
-    printf("triangulation P2=K[R1|t1]: finite=%d, %d/200 a <5cm, err moy=%.4f m\n",
+    printf("triangulation P2=K[R1|t1]: finite=%d, %d/200 within 5 cm, mean err=%.4f m\n",
            finite, ok, finite ? err/finite : 0.0);
     return 0;
 }

@@ -226,7 +226,7 @@ static int probe_cameras(void)
     r = libusb_bulk_transfer(dev, 0x05, (uint8_t *)&on_cmd, sizeof(on_cmd), &transferred, 1000);
     printf("[CAM] CMD_ON bulk OUT -> %d (%s), transferred=%d\n", r, libusb_error_name(r), transferred);
 
-    /* lecture de quelques frames sur EP 0x85 IN */
+    /* read a few frames on EP 0x85 IN */
     size_t xfer_size = 700000;
     uint8_t *buf = malloc(xfer_size);
     int frames = 0;

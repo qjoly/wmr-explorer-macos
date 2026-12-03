@@ -1,4 +1,4 @@
-/* test_real_stereo.cpp — analyse la triangulation stéréo sur une vraie frame du casque. */
+/* test_real_stereo.cpp — analyses the stereo triangulation on a real frame from the headset. */
 #include <opencv2/opencv.hpp>
 #include <opencv2/features2d.hpp>
 #include <cstdio>
@@ -22,7 +22,7 @@ static Mat pts2(const std::vector<Point2f> &p) {
 int main(int argc, char **argv) {
     Mat cam0 = imread(argc > 1 ? argv[1] : "cam0.pgm", IMREAD_GRAYSCALE);
     Mat cam1 = imread(argc > 2 ? argv[2] : "cam1.pgm", IMREAD_GRAYSCALE);
-    if (cam0.empty() || cam1.empty()) { printf("images manquantes\n"); return 1; }
+    if (cam0.empty() || cam1.empty()) { printf("missing images\n"); return 1; }
     Mat K = Mat::zeros(3,3,CV_64F);
     K.at<double>(0,0)=FX; K.at<double>(1,1)=FY; K.at<double>(0,2)=CX; K.at<double>(1,2)=CY; K.at<double>(2,2)=1;
     Mat P1 = K * Mat::eye(3,4,CV_64F);
@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
     }
     printf("matches: %zu\n", a.size());
     if (a.size() >= 8) {
-        // pose relative réelle entre les 2 vues (recoverPose sur les inliers F)
+        // true relative pose between the 2 views (recoverPose on the F inliers)
         {
             std::vector<Point2d> ad, bd;
             for (size_t i = 0; i < a.size(); i++) { ad.emplace_back(a[i].x, a[i].y); bd.emplace_back(b[i].x, b[i].y); }
@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
             Mat Rr, tr;
             int inl = recoverPose(E, ad, bd, K, Rr, tr, mask);
             Mat rv; Rodrigues(Rr, rv);
-            printf("recoverPose reel: inliers=%d angle=%.2f deg t=(%.3f %.3f %.3f)\n",
+            printf("recoverPose real: inliers=%d angle=%.2f deg t=(%.3f %.3f %.3f)\n",
                    inl, norm(rv)*180/CV_PI, tr.at<double>(0), tr.at<double>(1), tr.at<double>(2));
             Mat rv1; Rodrigues(R1, rv1);
             printf("R1 config: angle=%.2f deg\n", norm(rv1)*180/CV_PI);
@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
             Mat P2v;
             bool sw = variant >= 2;
             if (variant % 2 == 0) P2v = sw ? P2 : P2; else P2v = sw ? P2inv : P2inv;
-            if (sw) { // échange les images
+            if (sw) { // swap the images
                 Mat pts4d0;
                 triangulatePoints(P2v, P1, pts2(fb), pts2(fa), pts4d0);
                 std::vector<double> zs0;

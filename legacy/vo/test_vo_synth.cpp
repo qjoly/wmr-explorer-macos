@@ -1,7 +1,7 @@
-/* test_vo_synth.cpp — valide le VO du runtime sur données synthétiques :
- * nuage de points 3D aléatoires, deux vues stéréo (géométrie usine HT0/HT1),
- * puis la caméra principale est déplacée d'une pose connue -> on vérifie la pose
- * récupérée par wmr_vo_push. */
+/* test_vo_synth.cpp — validates the runtime's VO on synthetic data:
+ * a cloud of random 3D points, two stereo views (factory geometry HT0/HT1),
+ * then the primary camera is moved by a known pose -> the pose recovered by
+ * wmr_vo_push is checked. */
 #include "../runtime/wmr_vo.h"
 #include <opencv2/opencv.hpp>
 #include <cstdio>
@@ -32,7 +32,7 @@ static Mat m4(double x, double y, double z, double w) {
 static Mat K;
 static Mat P1, P2;
 
-/* rend une image avec des "features" (petits carrés blancs) aux projections des points 3D */
+/* renders an image with "features" (small white squares) at the projections of the 3D points */
 static void render(const std::vector<Point3f> &pts, const Mat &P, uint8_t *img)
 {
     memset(img, 8, W * H);
@@ -72,9 +72,9 @@ int main(void)
     uint8_t *imgA0 = new uint8_t[W * H], *imgA1 = new uint8_t[W * H];
     uint8_t *imgB0 = new uint8_t[W * H], *imgB1 = new uint8_t[W * H];
 
-    /* frame A : caméra monde = identité */
+    /* frame A: world camera = identity */
     render(world, P1, imgA0);
-    /* HT1 = R1,t1 dans le repère monde : points dans HT1 = R1*pw + t1 */
+    /* HT1 = R1,t1 in the world frame: points in HT1 = R1*pw + t1 */
     {
         std::vector<Point3f> in1;
         for (auto &p : world) {
@@ -82,13 +82,13 @@ int main(void)
             Mat p1 = R1 * pw + t1;
             in1.push_back(Point3f((float)p1.at<double>(0), (float)p1.at<double>(1), (float)p1.at<double>(2)));
         }
-        render(in1, P1, imgA1); /* P1 car HT1 a sa propre K[I|0] ; on triche: on rend dans son repère avec P1 */
+        render(in1, P1, imgA1); /* P1 because HT1 has its own K[I|0]; a shortcut: rendered in its own frame with P1 */
     }
 
-    /* frame B : la caméra principale (HT0) a bougé : R_gt, t_gt (monde->cam B) */
+    /* frame B: the primary camera (HT0) has moved: R_gt, t_gt (world->cam B) */
     Mat R_gt; Rodrigues(m3(0.02, 0.05, -0.01), R_gt);
     Mat t_gt = m3(0.05, -0.02, 0.03);
-    /* points monde vus par cam B : pB = R_gt * pw + t_gt ; on rend avec P1 (caméra) */
+    /* world points seen by cam B: pB = R_gt * pw + t_gt; rendered with P1 (camera) */
     {
         std::vector<Point3f> inB;
         for (auto &p : world) {
@@ -98,7 +98,7 @@ int main(void)
         }
         render(inB, P1, imgB0);
     }
-    /* HT1 en frame B : HT1 reste solidaire de HT0 : pose HT1 = [R1|t1] * pose HT0 */
+    /* HT1 in frame B: HT1 stays rigidly attached to HT0: pose HT1 = [R1|t1] * pose HT0 */
     {
         Mat R1B = R1 * R_gt, t1B = R1 * t_gt + t1;
         std::vector<Point3f> inB1;
@@ -116,20 +116,20 @@ int main(void)
     printf("init: ok=%d pos=(%.2f %.2f %.2f) q=(%.3f %.3f %.3f %.3f)\n", ok0, pos[0], pos[1], pos[2],
            q[0], q[1], q[2], q[3]);
 
-    /* la pose monde de la caméra en frame B = inverse de (R_gt, t_gt) : R_w = R_gt^T, pos = -R_gt^T t_gt */
+    /* the world pose of the camera in frame B = inverse of (R_gt, t_gt): R_w = R_gt^T, pos = -R_gt^T t_gt */
     Mat Rw_gt = R_gt.t();
     Mat pos_gt = -R_gt.t() * t_gt;
-    printf("attendu: pos=(%.3f %.3f %.3f)\n", pos_gt.at<double>(0), pos_gt.at<double>(1), pos_gt.at<double>(2));
+    printf("expected: pos=(%.3f %.3f %.3f)\n", pos_gt.at<double>(0), pos_gt.at<double>(1), pos_gt.at<double>(2));
 
     int ok1 = wmr_vo_push(vo, imgB0, imgB1, 2000000, pos, q);
     printf("frame B: ok=%d pos=(%.3f %.3f %.3f) q=(%.3f %.3f %.3f %.3f)\n", ok1, pos[0], pos[1], pos[2],
            q[0], q[1], q[2], q[3]);
 
-    /* quaternion attendu */
+    /* expected quaternion */
     Mat rvg; Rodrigues(Rw_gt, rvg);
     double tr = Rw_gt.at<double>(0,0)+Rw_gt.at<double>(1,1)+Rw_gt.at<double>(2,2);
     double qw = sqrt(std::max(0.0, tr + 1.0)) / 2;
-    printf("angle rotation attendu: %.3f deg, mesuré: 2*acos(%.3f)=%.3f deg\n",
+    printf("expected rotation angle: %.3f deg, measured: 2*acos(%.3f)=%.3f deg\n",
            norm(rvg) * 180 / CV_PI, q[3], 2 * acos(fmin(1.0, fabs(q[3]))) * 180 / CV_PI);
 
     wmr_vo_destroy(vo);

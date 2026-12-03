@@ -1,4 +1,4 @@
-/* test_stereo.cpp — vérifie la triangulation stéréo HT0/HT1 sur une frame dumpée. */
+/* test_stereo.cpp — checks the HT0/HT1 stereo triangulation on a dumped frame. */
 #include <opencv2/opencv.hpp>
 #include <opencv2/features2d.hpp>
 #include <opencv2/calib3d.hpp>
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
             kept++;
         }
     }
-    printf("matches stéréo retenus: %d\n", kept);
+    printf("stereo matches kept: %d\n", kept);
     if (a.size() >= 8) {
         Mat pts4d;
         triangulatePoints(P1, P2, a, b, pts4d);
@@ -83,7 +83,7 @@ int main(int argc, char **argv)
             double z = pts4d.at<double>(2, i) / w;
             if (z > 0.2 && z < 15) { good++; zsum += z; if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
         }
-        printf("triangulés valides: %d / %d  z: min=%.2f max=%.2f mean=%.2f\n", good, (int)a.size(),
+        printf("valid triangulated points: %d / %d  z: min=%.2f max=%.2f mean=%.2f\n", good, (int)a.size(),
                good ? zmin : 0, zmax, good ? zsum / good : 0);
     if (a.size() >= 12) {
         Mat maskE;
@@ -92,14 +92,14 @@ int main(int argc, char **argv)
         int inl = recoverPose(E, a, b, K, Rrel, trel, maskE);
         double ang = norm(Rrel - Mat::eye(3,3,CV_64F));
         Mat rv; Rodrigues(Rrel, rv);
-        printf("ESSENTIEL entre cams: inliers=%d angle_rot=%.2f deg t=(%.3f %.3f %.3f) |t|=%.3f\n",
+        printf("ESSENTIAL between cams: inliers=%d angle_rot=%.2f deg t=(%.3f %.3f %.3f) |t|=%.3f\n",
                inl, rv.at<double>(0)*0+ norm(rv)*180/CV_PI, trel.at<double>(0), trel.at<double>(1), trel.at<double>(2), norm(trel));
         printf("Rrel=\n%.3f %.3f %.3f\n%.3f %.3f %.3f\n%.3f %.3f %.3f\n",
                Rrel.at<double>(0,0),Rrel.at<double>(0,1),Rrel.at<double>(0,2),
                Rrel.at<double>(1,0),Rrel.at<double>(1,1),Rrel.at<double>(1,2),
                Rrel.at<double>(2,0),Rrel.at<double>(2,1),Rrel.at<double>(2,2));
     }
-        // essaie aussi avec R transposé (au cas où la convention serait inverse)
+        // also try with R transposed (in case the convention is the other way round)
         Mat R1t = R1.t();
         Mat t1t = -R1.t() * t1;
         Mat Rt1t; hconcat(R1t, t1t, Rt1t);
@@ -113,7 +113,7 @@ int main(int argc, char **argv)
             double z = pts4dt.at<double>(2, i) / w;
             if (z > 0.2 && z < 15) goodt++;
         }
-        printf("avec R^T: valides = %d / %d\n", goodt, (int)a.size());
+        printf("with R^T: valid = %d / %d\n", goodt, (int)a.size());
     }
     return 0;
 }

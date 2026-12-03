@@ -1,10 +1,10 @@
-/* wmr_vo.cpp — VO monoculaire pour le Lenovo Explorer (caméra principale = celle
- * qui a le plus de features ORB) :
- *   appariement ORB frame-à-frame + matrice essentielle (findEssentialMat/recoverPose,
- *   amorcé K issu de la calibration usine) -> pose relative, accumulée en pose monde.
- *   La translation est à échelle près (unité arbitraire) ; la rotation est métrique.
- *   Le gyroscope sert d'amorce visuelle (non utilisé ici directement, le RANSAC suffit).
- * Repère monde = pose de la caméra principale à la première frame.
+/* wmr_vo.cpp — monocular VO for the Lenovo Explorer (primary camera = the one
+ * with the most ORB features):
+ *   frame-to-frame ORB matching + essential matrix (findEssentialMat/recoverPose,
+ *   seeded with K from the factory calibration) -> relative pose, accumulated into a world pose.
+ *   Translation is up to scale (arbitrary unit); rotation is metric.
+ *   The gyroscope could seed the visual estimate (not used here directly, RANSAC is enough).
+ * World frame = pose of the primary camera at the first frame.
  */
 #include "wmr_vo.h"
 
@@ -46,15 +46,15 @@ struct wmr_vo {
     Ptr<ORB> orb = ORB::create(1500, 1.2f, 8, 31, 0, 2, ORB::HARRIS_SCORE, 31);
     BFMatcher matcher = BFMatcher(NORM_HAMMING, false);
 
-    Mat prev_img;                  /* image principale de la frame précédente (gris, CLAHE) */
-    std::vector<Point2f> prev_pts; /* points suivis dans prev_img */
+    Mat prev_img;                  /* primary image of the previous frame (grey, CLAHE) */
+    std::vector<Point2f> prev_pts; /* points tracked in prev_img */
     bool has_prev = false;
 
-    Mat R_wc = Mat::eye(3, 3, CV_64F); /* monde -> caméra */
+    Mat R_wc = Mat::eye(3, 3, CV_64F); /* world -> camera */
     Mat t_wc = Mat::zeros(3, 1, CV_64F);
     uint64_t last_ts = 0;
     float gyro[3] = {0, 0, 0};
-    float scale = 0.01f; /* échelle translation monoculaire : ~1 cm par unité */
+    float scale = 0.01f; /* monocular translation scale: ~1 cm per unit */
     int tracked = 0, n_frames = 0;
 };
 
@@ -116,12 +116,12 @@ int wmr_vo_push(wmr_vo *vo, const uint8_t *cam0, const uint8_t *cam1, uint64_t t
         Mat C1(H, W, CV_8UC1, (void *)cam1);
         static Ptr<CLAHE> clahe = createCLAHE(2.0, Size(8, 8));
         vo->n_frames++;
-        /* décimation : à 90 fps le mouvement inter-frame est trop faible pour la matrice
-         * essentielle ; on ne traite qu'une frame sur 3 (~30 Hz) */
+        /* decimation: at 90 fps the motion between frames is too small for the essential
+         * matrix; only one frame in 3 is processed (~30 Hz) */
         if (vo->has_prev && vo->n_frames % 3 != 0) return -1;
 
         if (!vo->has_prev) {
-            /* init : on évalue les 2 caméras pour choisir la principale */
+            /* init: both cameras are evaluated to choose the primary one */
             Mat g0, g1;
             clahe->apply(C0, g0);
             clahe->apply(C1, g1);
@@ -130,7 +130,7 @@ int wmr_vo_push(wmr_vo *vo, const uint8_t *cam0, const uint8_t *cam1, uint64_t t
             vo->orb->detectAndCompute(g0, noArray(), k0, d0);
             vo->orb->detectAndCompute(g1, noArray(), k1, d1);
             vo->primary_is_cam0 = k0.size() >= k1.size();
-            if (mean(vo->primary_is_cam0 ? g0 : g1)[0] < 12.0) return -1; /* frame noire à l'init */
+            if (mean(vo->primary_is_cam0 ? g0 : g1)[0] < 12.0) return -1; /* black frame at init */
             vo->prev_img = (vo->primary_is_cam0 ? g0 : g1).clone();
             goodFeaturesToTrack(vo->prev_img, vo->prev_pts, 600, 0.01, 10);
             vo->has_prev = true;
@@ -144,7 +144,7 @@ int wmr_vo_push(wmr_vo *vo, const uint8_t *cam0, const uint8_t *cam1, uint64_t t
 
         Mat g;
         clahe->apply(vo->primary_is_cam0 ? C0 : C1, g);
-        /* frame noire (exposure/reset) -> on saute sans toucher à l'état de suivi */
+        /* black frame (exposure/reset) -> skipped without touching the tracking state */
         if (mean(g)[0] < 12.0) return -1;
         Mat cur_img = g.clone();
 
@@ -166,7 +166,7 @@ int wmr_vo_push(wmr_vo *vo, const uint8_t *cam0, const uint8_t *cam1, uint64_t t
                 Mat R_rel, t_rel;
                 int inliers = recoverPose(E, to_p2d(pp), to_p2d(cur), vo->K, R_rel, t_rel, mask);
                 if (inliers >= 6) {
-                    /* accumule : monde->cam courant = R_rel * (monde->cam prev) */
+                    /* accumulate: world->current cam = R_rel * (world->previous cam) */
                     vo->R_wc = R_rel * vo->R_wc;
                     vo->t_wc = R_rel * vo->t_wc + vo->scale * t_rel;
                     Mat R_w = vo->R_wc.t();
@@ -177,7 +177,7 @@ int wmr_vo_push(wmr_vo *vo, const uint8_t *cam0, const uint8_t *cam1, uint64_t t
                     quat_from_R(R_w, out_quat);
                     ok = 1;
                     vo->tracked = inliers;
-                    /* garde-fou anti-divergence */
+                    /* guard against divergence */
                     double pl = sqrt((double)out_pos[0]*out_pos[0] + out_pos[1]*out_pos[1] + out_pos[2]*out_pos[2]);
                     if (pl > 30.0) {
                         fprintf(stderr, "[vo] divergence (%.1f) -> reset\n", pl);
@@ -194,7 +194,7 @@ int wmr_vo_push(wmr_vo *vo, const uint8_t *cam0, const uint8_t *cam1, uint64_t t
             }
         }
 
-        /* met à jour le suivi ; si peu de points suivis, on re-détecte sur la frame courante */
+        /* update the tracking; with few tracked points, detect again on the current frame */
         if (pp.size() >= 20) {
             vo->prev_pts = cur;
         } else {
