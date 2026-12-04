@@ -117,10 +117,16 @@ PERMS     := /tmp/wmr_desk.permissions
 # Each is signed before the app that holds it.
 EMBEDDED := hidapi/lib/libhidapi.0.dylib libusb/lib/libusb-1.0.0.dylib
 
+# The licenses travel with it too: its own, and those of the two libraries.
+LICENSES := $(APP)/Contents/Resources/licenses
+
 app: build/wmr_desk
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Frameworks
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Frameworks $(LICENSES)
 	cp apps/desk/Info.plist $(APP)/Contents/Info.plist
 	cp build/wmr_desk $(APP)/Contents/MacOS/wmr_desk
+	cp -f LICENSE THIRD_PARTY_NOTICES.md $(LICENSES)/
+	cp -f $(BREW)/opt/hidapi/LICENSE-bsd.txt $(LICENSES)/hidapi-LICENSE-bsd.txt
+	cp -f $(BREW)/opt/libusb/COPYING $(LICENSES)/libusb-COPYING.txt
 	@for lib in $(EMBEDDED); do \
 		inside=$(APP)/Contents/Frameworks/$$(basename $$lib); \
 		cp -f $(BREW)/opt/$$lib $$inside && chmod u+w $$inside && \

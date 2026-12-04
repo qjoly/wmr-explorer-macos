@@ -14,6 +14,7 @@
   <img alt="macOS 27 or later" src="https://img.shields.io/badge/macOS-27%2B-111827?logo=apple&logoColor=white">
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-arm64-4F6BFF">
   <img alt="Headset: Lenovo Explorer" src="https://img.shields.io/badge/headset-Lenovo%20Explorer-35D6FF">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-22C55E">
 </p>
 
 <p align="center">
@@ -115,3 +116,6 @@ The log is in `~/Library/Logs/wmr_desk.log`.
 ---
 
 Building from source, tests and packaging: see [DEVELOPMENT.md](DEVELOPMENT.md).
+
+Released under the [MIT license](LICENSE). Work by others is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

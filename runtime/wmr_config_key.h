@@ -1,4 +1,8 @@
-/* XOR key of the factory config blob, from Monado src/xrt/drivers/wmr/wmr_config_key.h */
+/* Copyright 2021 Jan Schmidt
+ * SPDX-License-Identifier: BSL-1.0
+ *
+ * XOR key of the factory config blob, copied from Monado src/xrt/drivers/wmr/wmr_config_key.h.
+ * The license text is in THIRD_PARTY_NOTICES.md. */
 #pragma once
 #include <stdint.h>
 static const uint8_t wmr_config_key[1024] = {
